@@ -113,7 +113,8 @@ class MainActivity : Activity() {
         micText.text = "Microfone: " + Status.micInfo.ifBlank { "-" } + "   Nível agora: " + Status.micLevel +
             (if (Status.micReport.isBlank()) "" else "\nTeste das entradas: " + Status.micReport)
         sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" } +
-            "   Som: " + Status.audioFocus.ifBlank { "-" }
+            "   Som: " + Status.audioFocus.ifBlank { "-" } +
+            (if (Status.soundTest.isBlank()) "" else "\nTeste de som: " + Status.soundTest)
         updateText.text = "Versão ${BuildConfig.VERSION_NAME}. " + Status.updateInfo
         installButton.visibility = if (Updater.hasPending(prefs)) View.VISIBLE else View.GONE
         val p = Status.downloadProgress
@@ -191,6 +192,7 @@ class MainActivity : Activity() {
         root.addView(button("Testar agora (como se dissesse Jarvis)") {
             JarvisService.start(this, JarvisService.ACTION_WAKE)
         })
+        root.addView(button("Testar som (1 a 4 bipes)") { SoundTest.runAll() })
         root.addView(button("Reiniciar o Jarvis") { restartService() })
 
         updateText = label("", 18f)

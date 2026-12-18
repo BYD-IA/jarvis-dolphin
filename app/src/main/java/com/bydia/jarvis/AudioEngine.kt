@@ -211,7 +211,7 @@ class MicCapture(
 }
 
 /** Toca o áudio que o Gemini devolve (PCM 16 bits, 24 kHz, mono). */
-class SpeechPlayer {
+class SpeechPlayer(private val usage: Int = AudioAttributes.USAGE_MEDIA) {
 
     companion object {
         const val RATE = 24000
@@ -230,7 +230,7 @@ class SpeechPlayer {
         track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setUsage(usage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )

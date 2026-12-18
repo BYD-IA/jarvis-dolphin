@@ -176,7 +176,7 @@ class JarvisService : Service() {
             Status.state = "Sem permissão de microfone. Abra o app Jarvis e permita."
             return
         }
-        if (player == null) player = SpeechPlayer()
+        if (player == null) player = SpeechPlayer(config.speakerUsage)
         val w = WakeWordDetector(this)
         w.wakeWords = config.wakeWords
         if (!w.load()) {

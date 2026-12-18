@@ -12,6 +12,7 @@ object Status {
     @Volatile var micLevel: Int = 0
     @Volatile var lastSession: String = ""
     @Volatile var audioFocus: String = ""
+    @Volatile var soundTest: String = ""
     @Volatile var downloadLabel: String = ""
     @Volatile var downloadProgress: Int = -1
     @Volatile var downloadDone: Long = 0L

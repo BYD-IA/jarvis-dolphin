@@ -19,7 +19,8 @@ data class JarvisConfig(
     val wakeWords: List<String>,
     val monthlyLimitMinutes: Int,
     val micThreshold: Int,
-    val micSource: Int
+    val micSource: Int,
+    val speakerUsage: Int
 ) {
     companion object {
         const val URL =
@@ -37,7 +38,8 @@ data class JarvisConfig(
             wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis"),
             monthlyLimitMinutes = 0,
             micThreshold = 300,
-            micSource = -1
+            micSource = -1,
+            speakerUsage = 1
         )
 
         fun parse(text: String): JarvisConfig {
@@ -57,7 +59,8 @@ data class JarvisConfig(
                 wakeWords = if (words.isEmpty()) d.wakeWords else words,
                 monthlyLimitMinutes = o.optInt("monthlyLimitMinutes", d.monthlyLimitMinutes),
                 micThreshold = o.optInt("micThreshold", d.micThreshold),
-                micSource = o.optInt("micSource", d.micSource)
+                micSource = o.optInt("micSource", d.micSource),
+                speakerUsage = o.optInt("speakerUsage", d.speakerUsage)
             )
         }
     }
