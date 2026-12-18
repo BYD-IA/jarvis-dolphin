@@ -96,7 +96,7 @@ class JarvisService : Service() {
             acquire()
         }
 
-        tone = try { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 90) } catch (_: Exception) { null }
+        tone = try { ToneGenerator(AudioManager.STREAM_MUSIC, 100) } catch (_: Exception) { null }
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 tts?.setLanguage(Locale("pt", "BR"))
@@ -151,7 +151,7 @@ class JarvisService : Service() {
             return
         }
         wake = w
-        val m = MicCapture { data, n -> onMicFrame(data, n) }
+        val m = MicCapture(config.micSource) { data, n -> onMicFrame(data, n) }
         if (!m.start()) {
             Status.state = "Microfone indisponível"
             return
@@ -239,12 +239,20 @@ class JarvisService : Service() {
                     }
                     setState(State.ACTIVE)
                     lastActivity = System.currentTimeMillis()
-                    for (f in buffered) client?.sendAudio(f, f.size)
+                    var loud = false
+                    for (f in buffered) {
+                        if (MicCapture.rms(f, f.size) > config.micThreshold) loud = true
+                        client?.sendAudio(f, f.size)
+                    }
+                    if (!loud) {
+                        client?.sendText("(O motorista acabou de te chamar. Responda só: Oi, pode falar.)")
+                    }
                 }
             }
 
             override fun onAudio(pcm24k: ByteArray) {
                 lastActivity = System.currentTimeMillis()
+                Status.lastSession = "Gemini respondeu com voz"
                 player?.enqueue(pcm24k)
             }
 
@@ -321,8 +329,10 @@ class JarvisService : Service() {
                         endSession(sayGoodbye = false)
                         say("Não consegui conectar. Confere a internet.")
                     } else if (endRequested && !speaking) {
+                        Status.lastSession = "Encerrou porque você se despediu"
                         endSession(sayGoodbye = false)
                     } else if (!speaking && now - lastActivity > timeout) {
+                        Status.lastSession = "Encerrou por silêncio (não ouviu nada por ${timeout / 1000} s)"
                         endSession(sayGoodbye = true)
                     }
                 }
@@ -353,6 +363,7 @@ class JarvisService : Service() {
         if (state == State.ACTIVE || state == State.CONNECTING) {
             val wasConnecting = state == State.CONNECTING
             Status.lastError = reason
+            Status.lastSession = "Conexão fechada: $reason"
             client = null
             endSession(sayGoodbye = false)
             if (wasConnecting) say("Não consegui falar com o Gemini agora.")

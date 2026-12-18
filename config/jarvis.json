@@ -6,5 +6,6 @@
   "translateIdleTimeoutSec": 90,
   "wakeWords": ["jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis"],
   "monthlyLimitMinutes": 0,
-  "micThreshold": 900
+  "micThreshold": 300,
+  "micSource": -1
 }

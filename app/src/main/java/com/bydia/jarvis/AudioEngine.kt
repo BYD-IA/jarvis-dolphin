@@ -15,13 +15,19 @@ import kotlin.math.sqrt
 /**
  * Microfone (16 kHz) e alto-falante (24 kHz).
  * Um único leitor do microfone entrega os pedaços de áudio para quem estiver ouvindo.
+ * Como cada multimídia liga o microfone numa entrada diferente, ele testa várias
+ * e fica com a primeira que entrega som de verdade (não silêncio).
  */
-class MicCapture(private val onFrame: (ShortArray, Int) -> Unit) {
+class MicCapture(
+    private val forcedSource: Int,
+    private val onFrame: (ShortArray, Int) -> Unit
+) {
 
     companion object {
         const val RATE = 16000
         const val FRAME = 1600 // 100 ms
         private const val TAG = "JarvisMic"
+        private const val SILENCE_RMS = 15
 
         fun rms(data: ShortArray, n: Int): Int {
             if (n <= 0) return 0
@@ -32,37 +38,123 @@ class MicCapture(private val onFrame: (ShortArray, Int) -> Unit) {
             }
             return sqrt(sum / n).toInt()
         }
+
+        fun sourceName(src: Int): String = when (src) {
+            MediaRecorder.AudioSource.DEFAULT -> "DEFAULT"
+            MediaRecorder.AudioSource.MIC -> "MIC"
+            MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+            MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+            MediaRecorder.AudioSource.VOICE_PERFORMANCE -> "VOICE_PERFORMANCE"
+            else -> "fonte $src"
+        }
     }
+
+    private class Candidate(val source: Int, val stereo: Boolean)
 
     @Volatile private var running = false
     private var thread: Thread? = null
     private var record: AudioRecord? = null
+    private var stereo = false
 
     @SuppressLint("MissingPermission")
-    fun start(): Boolean {
-        if (running) return true
-        val minBuf = AudioRecord.getMinBufferSize(
-            RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        val bufSize = maxOf(minBuf, FRAME * 2 * 4)
+    private fun open(c: Candidate): AudioRecord? {
+        val channel = if (c.stereo) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+        val minBuf = AudioRecord.getMinBufferSize(RATE, channel, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuf <= 0) return null
+        val bufSize = maxOf(minBuf, FRAME * 2 * 2 * 4)
         val rec = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufSize
-            )
+            AudioRecord(c.source, RATE, channel, AudioFormat.ENCODING_PCM_16BIT, bufSize)
         } catch (e: Exception) {
-            Log.e(TAG, "Falha ao abrir microfone", e)
-            Status.lastError = "Não consegui abrir o microfone: ${e.message}"
-            return false
+            Log.w(TAG, "Fonte ${sourceName(c.source)} falhou: ${e.message}")
+            return null
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            Status.lastError = "O microfone não iniciou (talvez esteja em uso pelo assistente da BYD)"
             rec.release()
+            return null
+        }
+        return rec
+    }
+
+    /** Lê um pouco de áudio e devolve o nível mais alto (0 = silêncio total). */
+    private fun probe(rec: AudioRecord, isStereo: Boolean): Int {
+        val size = if (isStereo) FRAME * 2 else FRAME
+        val buf = ShortArray(size)
+        var best = 0
+        try {
+            rec.startRecording()
+            for (i in 0 until 8) {
+                val n = rec.read(buf, 0, size)
+                if (n > 0) best = maxOf(best, rms(buf, n))
+            }
+            rec.stop()
+        } catch (e: Exception) {
+            return -1
+        }
+        return best
+    }
+
+    fun start(): Boolean {
+        if (running) return true
+        val sources = if (forcedSource >= 0) listOf(forcedSource) else listOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.DEFAULT,
+            MediaRecorder.AudioSource.CAMCORDER,
+            MediaRecorder.AudioSource.UNPROCESSED
+        )
+        val candidates = ArrayList<Candidate>()
+        for (s in sources) {
+            candidates.add(Candidate(s, false))
+            candidates.add(Candidate(s, true))
+        }
+
+        val report = StringBuilder()
+        var chosen: AudioRecord? = null
+        var chosenCandidate: Candidate? = null
+        var fallback: AudioRecord? = null
+        var fallbackCandidate: Candidate? = null
+
+        for (c in candidates) {
+            val rec = open(c) ?: run {
+                report.append(sourceName(c.source)).append(if (c.stereo) " estéreo" else "").append(": não abriu; ")
+                null
+            } ?: continue
+            val level = probe(rec, c.stereo)
+            report.append(sourceName(c.source)).append(if (c.stereo) " estéreo" else "")
+                .append(": ").append(level).append("; ")
+            if (level > SILENCE_RMS) {
+                chosen = rec
+                chosenCandidate = c
+                break
+            }
+            if (fallback == null && level >= 0) {
+                fallback = rec
+                fallbackCandidate = c
+            } else {
+                rec.release()
+            }
+        }
+
+        if (chosen == null) {
+            chosen = fallback
+            chosenCandidate = fallbackCandidate
+            Status.lastError = "Todas as entradas do microfone deram silêncio. Testes: $report"
+        } else if (fallback != null && fallback !== chosen) {
+            fallback.release()
+        }
+
+        val rec = chosen ?: run {
+            Status.lastError = "Não consegui abrir nenhum microfone. Testes: $report"
             return false
         }
+        val cand = chosenCandidate!!
+        stereo = cand.stereo
+        Status.micInfo = sourceName(cand.source) + (if (cand.stereo) " (estéreo)" else "")
+        Status.micReport = report.toString()
+
         try {
             if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.setEnabled(true)
             if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.setEnabled(true)
@@ -72,12 +164,30 @@ class MicCapture(private val onFrame: (ShortArray, Int) -> Unit) {
         running = true
         rec.startRecording()
         thread = Thread({
-            val buf = ShortArray(FRAME)
+            val raw = ShortArray(if (stereo) FRAME * 2 else FRAME)
+            val mono = ShortArray(FRAME)
             while (running) {
-                val n = rec.read(buf, 0, FRAME)
+                val n = rec.read(raw, 0, raw.size)
                 if (n > 0) {
+                    val frames: Int
+                    if (stereo) {
+                        // Fica com o canal mais alto (às vezes só um lado tem o microfone).
+                        frames = n / 2
+                        var sumL = 0L
+                        var sumR = 0L
+                        for (i in 0 until frames) {
+                            sumL += kotlin.math.abs(raw[2 * i].toInt())
+                            sumR += kotlin.math.abs(raw[2 * i + 1].toInt())
+                        }
+                        val off = if (sumR > sumL) 1 else 0
+                        for (i in 0 until frames) mono[i] = raw[2 * i + off]
+                    } else {
+                        frames = n
+                        System.arraycopy(raw, 0, mono, 0, n)
+                    }
+                    Status.micLevel = rms(mono, frames)
                     try {
-                        onFrame(buf, n)
+                        onFrame(mono, frames)
                     } catch (e: Exception) {
                         Log.e(TAG, "Erro processando áudio", e)
                     }
@@ -120,7 +230,7 @@ class SpeechPlayer {
         track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )

@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private lateinit var heardText: TextView
     private lateinit var errorText: TextView
     private lateinit var usageText: TextView
+    private lateinit var micText: TextView
+    private lateinit var sessionText: TextView
     private lateinit var updateText: TextView
     private lateinit var installButton: Button
     private val ui = Handler(Looper.getMainLooper())
@@ -105,6 +107,9 @@ class MainActivity : Activity() {
         heardText.text = "Última coisa que ouvi: " + Status.lastHeard.ifBlank { "-" }
         errorText.text = if (Status.lastError.isBlank()) "" else "Aviso: " + Status.lastError
         usageText.text = "Uso: " + prefs.usageMinutesText()
+        micText.text = "Microfone: " + Status.micInfo.ifBlank { "-" } + "   Nível agora: " + Status.micLevel +
+            (if (Status.micReport.isBlank()) "" else "\nTeste das entradas: " + Status.micReport)
+        sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" }
         updateText.text = "Versão ${BuildConfig.VERSION_NAME}. " + Status.updateInfo
         installButton.visibility = if (Updater.hasPending(prefs)) View.VISIBLE else View.GONE
     }
@@ -139,6 +144,10 @@ class MainActivity : Activity() {
         root.addView(heardText)
         errorText = label("", 18f).apply { setTextColor(Color.rgb(255, 190, 90)) }
         root.addView(errorText)
+        micText = label("Microfone: -", 18f)
+        root.addView(micText)
+        sessionText = label("Última conversa: -", 18f)
+        root.addView(sessionText)
         usageText = label("Uso: -")
         root.addView(usageText)
 

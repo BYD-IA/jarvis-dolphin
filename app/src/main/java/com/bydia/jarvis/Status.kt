@@ -7,4 +7,8 @@ object Status {
     @Volatile var lastError: String = ""
     @Volatile var translateMode: Boolean = false
     @Volatile var updateInfo: String = ""
+    @Volatile var micInfo: String = ""
+    @Volatile var micReport: String = ""
+    @Volatile var micLevel: Int = 0
+    @Volatile var lastSession: String = ""
 }
