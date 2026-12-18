@@ -69,7 +69,7 @@ class WakeWordDetector(private val context: Context) {
     }
 
     private fun isInstalled(dir: File): Boolean =
-        File(dir, "conf").isDirectory &&
+        (File(dir, "final.mdl").exists() || File(dir, "am/final.mdl").exists()) &&
             (File(dir, ".ok").exists() || File(dir, ".version").exists())
 
     /** Descompacta tirando a pasta de cima (vosk-model-small-pt-0.3/...). */
