@@ -35,14 +35,17 @@ jobs:
         with:
           gradle-version: "8.7"
 
-      - name: Baixar modelo de voz em português (escuta do "Jarvis")
+      - name: Publicar modelo de voz (só uma vez, fica separado do APK)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          curl -L --fail -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
-          unzip -q model.zip -d model_tmp
-          mkdir -p app/src/main/assets
-          rm -rf app/src/main/assets/model-pt
-          mv model_tmp/vosk-model-small-pt-0.3 app/src/main/assets/model-pt
-          ls app/src/main/assets/model-pt
+          if gh release view modelo-voz -R "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Modelo de voz já publicado"
+          else
+            curl -L --fail -o vosk-model-small-pt-0.3.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+            gh release create modelo-voz vosk-model-small-pt-0.3.zip -R "${{ github.repository }}" \
+              --title "Modelo de voz (escuta do Jarvis)" --notes "Baixado pelo app uma vez só." --latest=false
+          fi
 
       - name: Montar APK
         env:

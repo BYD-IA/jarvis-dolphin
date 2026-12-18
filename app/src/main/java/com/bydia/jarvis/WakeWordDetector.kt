@@ -8,6 +8,7 @@ import org.vosk.LogLevel
 import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.File
+import java.util.zip.ZipInputStream
 
 /**
  * Escuta a palavra "Jarvis" sem internet, usando o Vosk (modelo pequeno em português).
@@ -17,24 +18,37 @@ class WakeWordDetector(private val context: Context) {
 
     companion object {
         private const val TAG = "JarvisWake"
-        private const val ASSET_DIR = "model-pt"
+        private const val MODEL_DIR = "model-pt"
+        private const val MODEL_URL =
+            "https://github.com/BYD-IA/jarvis-dolphin/releases/download/modelo-voz/vosk-model-small-pt-0.3.zip"
     }
 
     private var model: Model? = null
     private var recognizer: Recognizer? = null
     @Volatile var wakeWords: List<String> = JarvisConfig.DEFAULT.wakeWords
 
-    /** Copia o modelo para a memória do app (só na primeira vez) e carrega. Demora alguns segundos. */
+    /**
+     * Carrega o modelo de voz. Na primeira vez ele é baixado do GitHub (uns 30 MB) e fica guardado
+     * no carro, assim as atualizações do app ficam pequenas.
+     */
     fun load(): Boolean {
         return try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
-            val target = File(context.filesDir, ASSET_DIR)
-            val marker = File(target, ".version")
-            val version = BuildConfig.VERSION_CODE.toString()
-            if (!marker.exists() || marker.readText() != version) {
+            val target = File(context.filesDir, MODEL_DIR)
+            val ready = File(target, "conf").exists() &&
+                (File(target, ".ok").exists() || File(target, ".version").exists())
+            if (!ready) {
+                Status.state = "Baixando a escuta do Jarvis (só na primeira vez)..."
                 target.deleteRecursively()
-                copyAssets(ASSET_DIR, target)
-                marker.writeText(version)
+                val zip = File(context.cacheDir, "modelo-voz.zip")
+                if (!Downloader.download(MODEL_URL, zip, "Baixando a escuta do Jarvis")) {
+                    Status.lastError = "Não consegui baixar a escuta do 'Jarvis'. Vou tentar de novo em 1 minuto."
+                    return false
+                }
+                Status.state = "Instalando a escuta do Jarvis..."
+                unzipStripRoot(zip, target)
+                zip.delete()
+                File(target, ".ok").writeText("ok")
             }
             val m = Model(target.absolutePath)
             model = m
@@ -43,20 +57,29 @@ class WakeWordDetector(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Falha ao carregar o modelo de voz", e)
             Status.lastError = "Falha ao carregar a escuta do 'Jarvis': ${e.message}"
+            File(context.filesDir, MODEL_DIR).deleteRecursively()
             false
         }
     }
 
-    private fun copyAssets(path: String, dest: File) {
-        val list = context.assets.list(path) ?: emptyArray()
-        if (list.isEmpty()) {
-            dest.parentFile?.mkdirs()
-            context.assets.open(path).use { input ->
-                dest.outputStream().use { output -> input.copyTo(output) }
+    /** Descompacta tirando a pasta de cima (vosk-model-small-pt-0.3/...). */
+    private fun unzipStripRoot(zip: File, dest: File) {
+        dest.mkdirs()
+        val base = dest.canonicalPath + File.separator
+        ZipInputStream(zip.inputStream().buffered()).use { zis ->
+            while (true) {
+                val entry = zis.nextEntry ?: break
+                val name = entry.name.substringAfter('/', "")
+                if (name.isBlank()) continue
+                val out = File(dest, name)
+                if (!out.canonicalPath.startsWith(base)) continue
+                if (entry.isDirectory) {
+                    out.mkdirs()
+                } else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zis.copyTo(it) }
+                }
             }
-        } else {
-            dest.mkdirs()
-            for (name in list) copyAssets("$path/$name", File(dest, name))
         }
     }
 

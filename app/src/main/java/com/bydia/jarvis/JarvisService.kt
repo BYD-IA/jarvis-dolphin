@@ -143,11 +143,12 @@ class JarvisService : Service() {
             Status.state = "Sem permissão de microfone. Abra o app Jarvis e permita."
             return
         }
-        player = SpeechPlayer()
+        if (player == null) player = SpeechPlayer()
         val w = WakeWordDetector(this)
         w.wakeWords = config.wakeWords
         if (!w.load()) {
-            Status.state = "Erro ao carregar a escuta"
+            Status.state = "Sem a escuta do Jarvis ainda. Tentando de novo em 1 minuto..."
+            if (running) bg.postDelayed({ initAudio() }, 60_000)
             return
         }
         wake = w

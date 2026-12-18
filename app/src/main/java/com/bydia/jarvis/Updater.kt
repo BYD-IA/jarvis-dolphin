@@ -53,14 +53,9 @@ object Updater {
             dir.listFiles()?.forEach { it.delete() }
             val out = File(dir, "jarvis-$remote.apk")
             Status.updateInfo = "Baixando versão ${info.optString("versionName")}..."
-            http.newCall(Request.Builder().url(apkUrl).build()).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    Status.updateInfo = "Falha ao baixar atualização (${resp.code})"
-                    return false
-                }
-                resp.body?.byteStream()?.use { input ->
-                    out.outputStream().use { output -> input.copyTo(output) }
-                } ?: return false
+            if (!Downloader.download(apkUrl, out, "Baixando a versão ${info.optString("versionName")}")) {
+                Status.updateInfo = "Falha ao baixar a atualização. Tente de novo."
+                return false
             }
             prefs.pendingUpdatePath = out.absolutePath
             prefs.pendingUpdateVersion = remote

@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -39,6 +40,8 @@ class MainActivity : Activity() {
     private lateinit var sessionText: TextView
     private lateinit var updateText: TextView
     private lateinit var installButton: Button
+    private lateinit var progressText: TextView
+    private lateinit var progressBar: ProgressBar
     private val ui = Handler(Looper.getMainLooper())
 
     private val refresher = object : Runnable {
@@ -112,6 +115,20 @@ class MainActivity : Activity() {
         sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" }
         updateText.text = "Versão ${BuildConfig.VERSION_NAME}. " + Status.updateInfo
         installButton.visibility = if (Updater.hasPending(prefs)) View.VISIBLE else View.GONE
+        val p = Status.downloadProgress
+        if (p >= 0) {
+            val mb = Status.downloadDone / 1048576.0
+            val totalMb = Status.downloadTotal / 1048576.0
+            progressText.text = Status.downloadLabel + ": " + p + "%  (" +
+                String.format("%.1f", mb) + " de " + String.format("%.1f", totalMb) + " MB)"
+            progressBar.progress = p
+            progressText.visibility = View.VISIBLE
+            progressBar.visibility = View.VISIBLE
+        } else {
+            progressText.text = Status.downloadLabel
+            progressText.visibility = if (Status.downloadLabel.isBlank()) View.GONE else View.VISIBLE
+            progressBar.visibility = View.GONE
+        }
     }
 
     private fun buildLayout(): View {
@@ -177,6 +194,15 @@ class MainActivity : Activity() {
 
         updateText = label("", 18f)
         root.addView(updateText)
+        progressText = label("", 18f)
+        progressText.visibility = View.GONE
+        root.addView(progressText)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            minimumHeight = pad
+            visibility = View.GONE
+        }
+        root.addView(progressBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, pad * 2))
         root.addView(button("Procurar atualização") {
             Status.updateInfo = "Procurando..."
             JarvisService.start(this, JarvisService.ACTION_CHECK_UPDATE)
