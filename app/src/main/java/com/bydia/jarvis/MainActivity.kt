@@ -112,7 +112,8 @@ class MainActivity : Activity() {
         usageText.text = "Uso: " + prefs.usageMinutesText()
         micText.text = "Microfone: " + Status.micInfo.ifBlank { "-" } + "   Nível agora: " + Status.micLevel +
             (if (Status.micReport.isBlank()) "" else "\nTeste das entradas: " + Status.micReport)
-        sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" }
+        sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" } +
+            "   Som: " + Status.audioFocus.ifBlank { "-" }
         updateText.text = "Versão ${BuildConfig.VERSION_NAME}. " + Status.updateInfo
         installButton.visibility = if (Updater.hasPending(prefs)) View.VISIBLE else View.GONE
         val p = Status.downloadProgress

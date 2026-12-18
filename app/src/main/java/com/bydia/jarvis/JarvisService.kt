@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Build
@@ -67,6 +69,37 @@ class JarvisService : Service() {
     @Volatile private var ttsReady = false
     private var tone: ToneGenerator? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var focusRequest: AudioFocusRequest? = null
+
+    /** Pede o som do carro para o Jarvis (a multimídia só toca quem tem o "foco" de áudio). */
+    private fun requestFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .setOnAudioFocusChangeListener { }
+                .build()
+            val r = am.requestAudioFocus(req)
+            focusRequest = req
+            Status.audioFocus = if (r == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) "liberado" else "negado ($r)"
+        } catch (e: Exception) {
+            Status.audioFocus = "erro: ${e.message}"
+        }
+    }
+
+    private fun abandonFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+        } catch (_: Exception) {
+        }
+        focusRequest = null
+    }
 
     private lateinit var worker: HandlerThread
     private lateinit var bg: Handler
@@ -220,6 +253,7 @@ class JarvisService : Service() {
             say("O limite de uso do mês acabou. Volto a funcionar no mês que vem.")
             return
         }
+        requestFocus()
         beep(ToneGenerator.TONE_PROP_BEEP)
         synchronized(lock) { pending.clear() }
         endRequested = false
@@ -355,6 +389,7 @@ class JarvisService : Service() {
             sessionStart = 0
             Status.translateMode = false
             if (sayGoodbye) beep(ToneGenerator.TONE_PROP_ACK)
+            bg.postDelayed({ if (state == State.IDLE) abandonFocus() }, 1500)
             wake?.reset()
             if (running) setState(State.IDLE)
         }
@@ -379,6 +414,7 @@ class JarvisService : Service() {
 
     private fun say(text: String) {
         Status.lastError = text
+        requestFocus()
         if (ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-local")
         } else {
