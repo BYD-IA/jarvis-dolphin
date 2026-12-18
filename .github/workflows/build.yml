@@ -1,0 +1,73 @@
+name: Gerar APK do Jarvis
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "config/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir senha da assinatura
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Falta o segredo KEYSTORE_PASSWORD em Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Baixar modelo de voz em português (escuta do "Jarvis")
+        run: |
+          curl -L --fail -o model.zip https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+          unzip -q model.zip -d model_tmp
+          mkdir -p app/src/main/assets
+          rm -rf app/src/main/assets/model-pt
+          mv model_tmp/vosk-model-small-pt-0.3 app/src/main/assets/model-pt
+          ls app/src/main/assets/model-pt
+
+      - name: Montar APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Preparar arquivos da versão
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk jarvis.apk
+          cat > version.json <<EOF
+          {
+            "versionCode": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "apk": "https://github.com/${{ github.repository }}/releases/download/v${{ github.run_number }}/jarvis.apk"
+          }
+          EOF
+          cat version.json
+
+      - name: Publicar versão
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Jarvis 1.0.${{ github.run_number }}
+          make_latest: true
+          files: |
+            jarvis.apk
+            version.json

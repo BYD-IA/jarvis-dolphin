@@ -1,0 +1,9 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+app/src/main/assets/model-pt/
+jarvis.apk
+version.json
