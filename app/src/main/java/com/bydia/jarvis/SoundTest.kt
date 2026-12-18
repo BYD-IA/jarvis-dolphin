@@ -3,6 +3,9 @@ package com.bydia.jarvis
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.content.Context
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -21,24 +24,51 @@ object SoundTest {
         AudioAttributes.USAGE_ALARM to "alarme"
     )
 
-    fun runAll() {
+    private var tts: TextToSpeech? = null
+
+    fun runAll(context: Context) {
+        val results = StringBuilder()
         Thread {
             for ((index, pair) in USAGES.withIndex()) {
                 val (usage, name) = pair
                 val n = index + 1
                 Status.soundTest = "Tocando teste $n ($name): $n bipe(s)"
-                try {
+                val r = try {
                     playBeeps(usage, n)
                 } catch (e: Exception) {
-                    Status.soundTest = "Teste $n ($name) falhou: ${e.message}"
+                    "erro ${e.message}"
                 }
+                results.append(n).append(" ").append(name).append(": ").append(r).append("; ")
+                Status.soundTest = "Tocando teste $n ($name): $n bipe(s) — $r"
                 Thread.sleep(1500)
             }
-            Status.soundTest = "Fim do teste de som. Quais números você ouviu (1 a 4)?"
+            Status.soundTest = "Teste 5: voz do sistema falando \"teste cinco\"..."
+            val done = java.util.concurrent.CountDownLatch(1)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                try {
+                    tts?.shutdown()
+                    tts = TextToSpeech(context.applicationContext) { st ->
+                        if (st == TextToSpeech.SUCCESS) {
+                            tts?.setLanguage(Locale("pt", "BR"))
+                            val r = tts?.speak("Teste cinco", TextToSpeech.QUEUE_FLUSH, null, "t5")
+                            results.append("5 voz: ").append(if (r == TextToSpeech.SUCCESS) "ok" else "falhou ($r)")
+                        } else {
+                            results.append("5 voz: sem motor de voz ($st)")
+                        }
+                        done.countDown()
+                    }
+                } catch (e: Exception) {
+                    results.append("5 voz: erro ${e.message}")
+                    done.countDown()
+                }
+            }
+            done.await(8, java.util.concurrent.TimeUnit.SECONDS)
+            Thread.sleep(2500)
+            Status.soundTest = "Fim. Quais números você ouviu (1 a 5)? Detalhes: $results"
         }.start()
     }
 
-    private fun playBeeps(usage: Int, count: Int) {
+    private fun playBeeps(usage: Int, count: Int): String {
         val rate = 24000
         val beep = (rate * 0.25).toInt()
         val gap = (rate * 0.2).toInt()
@@ -67,10 +97,14 @@ object SoundTest {
             .setBufferSizeInBytes(total * 2)
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
-        track.write(pcm, 0, total)
+        val written = track.write(pcm, 0, total)
         track.play()
-        Thread.sleep((total * 1000L / rate) + 300)
+        Thread.sleep(150)
+        val playing = track.playState == AudioTrack.PLAYSTATE_PLAYING
+        Thread.sleep((total * 1000L / rate) + 150)
+        val head = track.playbackHeadPosition
         track.stop()
         track.release()
+        return "escreveu $written, tocando=${if (playing) "sim" else "não"}, avançou $head"
     }
 }

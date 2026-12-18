@@ -3,6 +3,8 @@ package com.bydia.jarvis
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -42,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var installButton: Button
     private lateinit var progressText: TextView
     private lateinit var progressBar: ProgressBar
+    private lateinit var diagBox: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
 
     private val refresher = object : Runnable {
@@ -133,6 +136,38 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Lista quem está gravando e os apps com microfone. Tocar num app abre a tela dele para desativar. */
+    private fun showMicDiagnostics() {
+        diagBox.removeAllViews()
+        val pad = (8 * resources.displayMetrics.density).toInt()
+        fun line(text: String, color: Int = Color.WHITE, size: Float = 18f) = TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            setPadding(0, pad, 0, pad)
+        }
+        diagBox.addView(line(Diagnostics.recordingSummary(this), Color.rgb(140, 220, 255)))
+        diagBox.addView(line("Apps com permissão de microfone (toque para abrir e desativar). Os suspeitos estão em amarelo:", Color.WHITE, 18f))
+        val apps = Diagnostics.micApps(this)
+        if (apps.isEmpty()) diagBox.addView(line("Nenhum app encontrado.", Color.GRAY))
+        for (a in apps) {
+            val color = if (a.suspect) Color.rgb(255, 210, 80) else Color.rgb(200, 200, 200)
+            val tag = if (a.system) " [sistema]" else ""
+            val row = line("• " + a.label + tag + "\n   " + a.pkg, color, 18f)
+            row.setOnClickListener {
+                try {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Não deu para abrir: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            diagBox.addView(row)
+        }
+    }
+
     private fun buildLayout(): View {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
@@ -192,7 +227,10 @@ class MainActivity : Activity() {
         root.addView(button("Testar agora (como se dissesse Jarvis)") {
             JarvisService.start(this, JarvisService.ACTION_WAKE)
         })
-        root.addView(button("Testar som (1 a 4 bipes)") { SoundTest.runAll() })
+        root.addView(button("Testar som (1 a 4 bipes + voz)") { SoundTest.runAll(this) })
+        root.addView(button("Quem está usando o microfone?") { showMicDiagnostics() })
+        diagBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(diagBox)
         root.addView(button("Reiniciar o Jarvis") { restartService() })
 
         updateText = label("", 18f)
