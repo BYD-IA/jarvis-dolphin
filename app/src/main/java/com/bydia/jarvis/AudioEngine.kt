@@ -97,11 +97,13 @@ class MicCapture(
 
     fun start(): Boolean {
         if (running) return true
+        // Na multimídia da BYD só a entrada DEFAULT entrega voz de verdade
+        // (MIC e CAMCORDER dão zero; VOICE_RECOGNITION pega só o ruído do ar).
         val sources = if (forcedSource >= 0) listOf(forcedSource) else listOf(
+            MediaRecorder.AudioSource.DEFAULT,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             MediaRecorder.AudioSource.MIC,
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-            MediaRecorder.AudioSource.DEFAULT,
             MediaRecorder.AudioSource.CAMCORDER,
             MediaRecorder.AudioSource.UNPROCESSED
         )
@@ -112,45 +114,41 @@ class MicCapture(
         }
 
         val report = StringBuilder()
-        var chosen: AudioRecord? = null
         var chosenCandidate: Candidate? = null
-        var fallback: AudioRecord? = null
         var fallbackCandidate: Candidate? = null
 
+        // A multimídia só deixa um app usar o microfone por vez,
+        // então cada teste abre, mede e fecha antes do próximo.
         for (c in candidates) {
-            val rec = open(c) ?: run {
+            val rec = open(c)
+            if (rec == null) {
                 report.append(sourceName(c.source)).append(if (c.stereo) " estéreo" else "").append(": não abriu; ")
-                null
-            } ?: continue
+                continue
+            }
             val level = probe(rec, c.stereo)
+            rec.release()
             report.append(sourceName(c.source)).append(if (c.stereo) " estéreo" else "")
                 .append(": ").append(level).append("; ")
             if (level > SILENCE_RMS) {
-                chosen = rec
                 chosenCandidate = c
                 break
             }
-            if (fallback == null && level >= 0) {
-                fallback = rec
-                fallbackCandidate = c
-            } else {
-                rec.release()
-            }
+            if (fallbackCandidate == null && level >= 0) fallbackCandidate = c
         }
 
-        if (chosen == null) {
-            chosen = fallback
+        if (chosenCandidate == null) {
             chosenCandidate = fallbackCandidate
-            Status.lastError = "Todas as entradas do microfone deram silêncio. Testes: $report"
-        } else if (fallback != null && fallback !== chosen) {
-            fallback.release()
+            Status.lastError = "Todas as entradas do microfone deram silêncio (o assistente da BYD pode estar segurando o microfone). Testes: $report"
         }
-
-        val rec = chosen ?: run {
+        val firstChoice = chosenCandidate ?: run {
             Status.lastError = "Não consegui abrir nenhum microfone. Testes: $report"
             return false
         }
-        val cand = chosenCandidate!!
+        val rec = open(firstChoice) ?: run {
+            Status.lastError = "O microfone escolhido não abriu de novo. Testes: $report"
+            return false
+        }
+        val cand = firstChoice
         stereo = cand.stereo
         Status.micInfo = sourceName(cand.source) + (if (cand.stereo) " (estéreo)" else "")
         Status.micReport = report.toString()

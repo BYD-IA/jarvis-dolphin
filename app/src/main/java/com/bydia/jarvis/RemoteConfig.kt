@@ -39,7 +39,7 @@ data class JarvisConfig(
             monthlyLimitMinutes = 0,
             micThreshold = 300,
             micSource = -1,
-            speakerUsage = 1
+            speakerUsage = 12
         )
 
         fun parse(text: String): JarvisConfig {

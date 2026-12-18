@@ -19,6 +19,7 @@ class WakeWordDetector(private val context: Context) {
     companion object {
         private const val TAG = "JarvisWake"
         private const val MODEL_DIR = "model-pt"
+        private val LOAD_LOCK = Any()
         private const val MODEL_URL =
             "https://github.com/BYD-IA/jarvis-dolphin/releases/download/modelo-voz/vosk-model-small-pt-0.3.zip"
     }
@@ -31,24 +32,30 @@ class WakeWordDetector(private val context: Context) {
      * Carrega o modelo de voz. Na primeira vez ele é baixado do GitHub (uns 30 MB) e fica guardado
      * no carro, assim as atualizações do app ficam pequenas.
      */
-    fun load(): Boolean {
-        return try {
+    fun load(): Boolean = synchronized(LOAD_LOCK) {
+        try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             val target = File(context.filesDir, MODEL_DIR)
-            val ready = File(target, "conf").exists() &&
-                (File(target, ".ok").exists() || File(target, ".version").exists())
-            if (!ready) {
+            if (!isInstalled(target)) {
                 Status.state = "Baixando a escuta do Jarvis (só na primeira vez)..."
-                target.deleteRecursively()
                 val zip = File(context.cacheDir, "modelo-voz.zip")
-                if (!Downloader.download(MODEL_URL, zip, "Baixando a escuta do Jarvis")) {
-                    Status.lastError = "Não consegui baixar a escuta do 'Jarvis'. Vou tentar de novo em 1 minuto."
-                    return false
+                if (!zip.exists() || zip.length() < 20_000_000L) {
+                    if (!Downloader.download(MODEL_URL, zip, "Baixando a escuta do Jarvis")) {
+                        Status.lastError = "Não consegui baixar a escuta do 'Jarvis'. Vou tentar de novo em 1 minuto."
+                        return@synchronized false
+                    }
                 }
                 Status.state = "Instalando a escuta do Jarvis..."
-                unzipStripRoot(zip, target)
+                val tmp = File(context.filesDir, "$MODEL_DIR-novo")
+                tmp.deleteRecursively()
+                unzipStripRoot(zip, tmp)
+                File(tmp, ".ok").writeText("ok")
+                target.deleteRecursively()
+                if (!tmp.renameTo(target)) {
+                    Status.lastError = "Não consegui instalar a escuta do 'Jarvis'."
+                    return@synchronized false
+                }
                 zip.delete()
-                File(target, ".ok").writeText("ok")
             }
             val m = Model(target.absolutePath)
             model = m
@@ -57,10 +64,13 @@ class WakeWordDetector(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Falha ao carregar o modelo de voz", e)
             Status.lastError = "Falha ao carregar a escuta do 'Jarvis': ${e.message}"
-            File(context.filesDir, MODEL_DIR).deleteRecursively()
             false
         }
     }
+
+    private fun isInstalled(dir: File): Boolean =
+        File(dir, "conf").isDirectory &&
+            (File(dir, ".ok").exists() || File(dir, ".version").exists())
 
     /** Descompacta tirando a pasta de cima (vosk-model-small-pt-0.3/...). */
     private fun unzipStripRoot(zip: File, dest: File) {
