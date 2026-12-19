@@ -233,6 +233,35 @@ class MainActivity : Activity() {
         })
         root.addView(button("Testar som (1 a 4 bipes + voz)") { SoundTest.runAll(this) })
         root.addView(button("Quem está usando o microfone?") { showMicDiagnostics() })
+        root.addView(label("Abrir tela de USB da BYD (para ligar o ADB). Tente um botão de cada vez:", 18f, true))
+        val bydScreens = listOf(
+            "1) Tela da senha (verificação)" to "android.byd.intent.action.INPUT_CODE_VERIFICATION",
+            "2) Verificação" to "android.byd.intent.action.VERIFICATION",
+            "3) Configurações de ADB" to "android.byd.intent.action.ADB_SETTINGS",
+            "4) Opções de desenvolvedor da BYD" to "android.byd.intent.action.DEVELOPMENT_SETTINGS"
+        )
+        for ((title, action) in bydScreens) {
+            root.addView(button(title) {
+                val tries = listOf(
+                    Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent(action).setPackage("com.byd.byddevelopmenttools").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                var opened = false
+                var lastError = ""
+                for (i in tries) {
+                    try {
+                        startActivity(i)
+                        opened = true
+                        break
+                    } catch (e: Exception) {
+                        lastError = e.message ?: e.javaClass.simpleName
+                    }
+                }
+                if (!opened) {
+                    Toast.makeText(this, "Essa tela não abriu: $lastError", Toast.LENGTH_LONG).show()
+                }
+            })
+        }
         root.addView(button("Verificar ADB") {
             diagBox.removeAllViews()
             val t = TextView(this).apply {
