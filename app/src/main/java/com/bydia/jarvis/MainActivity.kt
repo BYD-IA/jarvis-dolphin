@@ -233,6 +233,19 @@ class MainActivity : Activity() {
         })
         root.addView(button("Testar som (1 a 4 bipes + voz)") { SoundTest.runAll(this) })
         root.addView(button("Quem está usando o microfone?") { showMicDiagnostics() })
+        root.addView(button("Verificar ADB") {
+            diagBox.removeAllViews()
+            val t = TextView(this).apply {
+                text = "Verificando o ADB..."
+                textSize = 20f
+                setTextColor(Color.rgb(140, 220, 255))
+            }
+            diagBox.addView(t)
+            Thread {
+                val r = AdbCheck.run(this)
+                runOnUiThread { t.text = r }
+            }.start()
+        })
         diagBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(diagBox)
         root.addView(button("Reiniciar o Jarvis") { restartService() })

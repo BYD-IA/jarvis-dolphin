@@ -80,3 +80,50 @@ object Diagnostics {
         return sb.toString()
     }
 }
+
+/** Verifica se a depuração ADB já está ligada na multimídia (o que o botão do volante e os comandos do carro precisam). */
+object AdbCheck {
+
+    private fun prop(name: String): String = try {
+        val p = Runtime.getRuntime().exec(arrayOf("getprop", name))
+        p.inputStream.bufferedReader().readText().trim().also { p.waitFor() }
+    } catch (e: Exception) {
+        "?"
+    }
+
+    private fun portOpen(host: String, port: Int): Boolean = try {
+        java.net.Socket().use { s ->
+            s.connect(java.net.InetSocketAddress(host, port), 1500)
+            true
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** Chamar fora da thread principal. */
+    fun run(context: Context): String {
+        val sb = StringBuilder()
+        val adbSetting = try {
+            Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, -1)
+        } catch (_: Exception) { -1 }
+        sb.append("Depuração USB/ADB ligada nas configurações: ")
+            .append(when (adbSetting) { 1 -> "SIM"; 0 -> "não"; else -> "não deu para ler" })
+        val tcp = prop("service.adb.tcp.port")
+        val tcpPersist = prop("persist.adb.tcp.port")
+        sb.append("\nPorta de ADB pela rede configurada: ")
+            .append(tcp.ifBlank { "-" }).append(" / ").append(tcpPersist.ifBlank { "-" })
+        val ports = listOf(5555) + listOfNotNull(tcp.toIntOrNull(), tcpPersist.toIntOrNull())
+        var open = false
+        for (port in ports.distinct().filter { it > 0 }) {
+            val ok = portOpen("127.0.0.1", port)
+            sb.append("\nADB respondendo na porta ").append(port).append(": ").append(if (ok) "SIM" else "não")
+            if (ok) open = true
+        }
+        sb.append("\n\nResultado: ").append(
+            if (open) "o ADB JÁ ESTÁ LIGADO. Dá pra usar o botão do volante e os comandos do carro."
+            else if (adbSetting == 1) "a depuração está ligada, mas não pela rede. Vai precisar ligar o ADB por Wi-Fi uma vez."
+            else "o ADB está desligado. O resto do Jarvis funciona; botão do volante e comandos do carro ficariam de fora."
+        )
+        return sb.toString()
+    }
+}
