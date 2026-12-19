@@ -22,6 +22,8 @@ class MicCapture(
     private val forcedSource: Int,
     private val onFrame: (ShortArray, Int) -> Unit
 ) {
+    /** Ganho do microfone: o microfone do carro capta baixo, então a voz é amplificada antes de usar. */
+    @Volatile var gain: Double = 4.0
 
     companion object {
         const val RATE = 16000
@@ -156,6 +158,9 @@ class MicCapture(
         try {
             if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.setEnabled(true)
             if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.setEnabled(true)
+            if (android.media.audiofx.AutomaticGainControl.isAvailable()) {
+                android.media.audiofx.AutomaticGainControl.create(rec.audioSessionId)?.setEnabled(true)
+            }
         } catch (_: Exception) {
         }
         record = rec
@@ -182,6 +187,13 @@ class MicCapture(
                     } else {
                         frames = n
                         System.arraycopy(raw, 0, mono, 0, n)
+                    }
+                    val g = gain
+                    if (g != 1.0) {
+                        for (i in 0 until frames) {
+                            val v = (mono[i] * g).toInt()
+                            mono[i] = (if (v > 32767) 32767 else if (v < -32768) -32768 else v).toShort()
+                        }
                     }
                     Status.micLevel = rms(mono, frames)
                     try {

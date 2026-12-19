@@ -27,7 +27,8 @@ data class JarvisConfig(
     val musicMode: String,
     val duckPercent: Int,
     val wakeGrammar: Boolean,
-    val wakeMinConf: Double
+    val wakeMinConf: Double,
+    val micGain: Double
 ) {
     companion object {
         const val URL =
@@ -53,7 +54,8 @@ data class JarvisConfig(
             musicMode = "auto",
             duckPercent = 25,
             wakeGrammar = true,
-            wakeMinConf = 0.5
+            wakeMinConf = 0.5,
+            micGain = 4.0
         )
 
         fun parse(text: String): JarvisConfig {
@@ -81,7 +83,8 @@ data class JarvisConfig(
                 musicMode = o.optString("musicMode", d.musicMode),
                 duckPercent = o.optInt("duckPercent", d.duckPercent),
                 wakeGrammar = o.optBoolean("wakeGrammar", d.wakeGrammar),
-                wakeMinConf = o.optDouble("wakeMinConf", d.wakeMinConf)
+                wakeMinConf = o.optDouble("wakeMinConf", d.wakeMinConf),
+                micGain = o.optDouble("micGain", d.micGain)
             )
         }
     }

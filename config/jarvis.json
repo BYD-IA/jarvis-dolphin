@@ -28,8 +28,9 @@
   "gateMic": false,
   "advancedSetup": true,
   "vadSilenceMs": 700,
-  "musicMode": "duck",
+  "musicMode": "pause",
   "duckPercent": 1,
   "wakeGrammar": true,
-  "wakeMinConf": 0.5
+  "wakeMinConf": 0.5,
+  "micGain": 4.0
 }
