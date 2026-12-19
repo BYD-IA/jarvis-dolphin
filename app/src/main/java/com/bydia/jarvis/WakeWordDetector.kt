@@ -2,6 +2,7 @@ package com.bydia.jarvis
 
 import android.content.Context
 import android.util.Log
+import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -63,7 +64,7 @@ class WakeWordDetector(private val context: Context) {
             }
             val m = Model(target.absolutePath)
             model = m
-            recognizer = Recognizer(m, MicCapture.RATE.toFloat())
+            buildRecognizer()
             true
         } catch (e: Exception) {
             Log.e(TAG, "Falha ao carregar o modelo de voz", e)
@@ -97,40 +98,116 @@ class WakeWordDetector(private val context: Context) {
         }
     }
 
-    /** Devolve true quando ouviu a palavra de chamada. */
-    fun process(data: ShortArray, n: Int): Boolean {
-        val rec = recognizer ?: return false
-        val isFinal = rec.acceptWaveForm(data, n)
-        val text = try {
-            if (isFinal) JSONObject(rec.result).optString("text", "")
-            else JSONObject(rec.partialResult).optString("partial", "")
-        } catch (_: Exception) {
-            ""
+    private val recLock = Any()
+    @Volatile private var grammarMode = true
+    @Volatile private var minConf = 0.5
+    private var builtFor = ""
+
+    /** Aplica a config (palavras, modo de escuta). Recria o reconhecedor se precisar. */
+    fun configure(cfg: JarvisConfig) {
+        wakeWords = cfg.wakeWords
+        minConf = cfg.wakeMinConf
+        grammarMode = cfg.wakeGrammar
+        val key = "$grammarMode|" + cfg.wakeWords.joinToString(",")
+        if (model != null && key != builtFor) buildRecognizer()
+    }
+
+    /**
+     * Modo "lista fechada": o reconhecedor só escolhe entre as palavras de chamada ou "outra coisa".
+     * Acerta muito mais o nome do que tentar entender qualquer frase.
+     */
+    private fun buildRecognizer() = synchronized(recLock) {
+        val m = model ?: return@synchronized
+        try { recognizer?.close() } catch (_: Exception) { }
+        recognizer = null
+        builtFor = "$grammarMode|" + wakeWords.joinToString(",")
+        if (grammarMode) {
+            try {
+                val arr = JSONArray()
+                for (w in wakeWords) if (!w.contains(" ")) arr.put(w)
+                arr.put("[unk]")
+                val r = Recognizer(m, MicCapture.RATE.toFloat(), arr.toString())
+                r.setWords(true)
+                recognizer = r
+                Status.wakeMode = "lista fechada"
+                return@synchronized
+            } catch (e: Throwable) {
+                Log.w(TAG, "Lista fechada não funcionou: ${e.message}")
+                Status.wakeMode = "livre (lista fechada falhou: ${e.message})"
+            }
+        } else {
+            Status.wakeMode = "livre"
         }
-        if (text.isNotBlank()) {
-            if (isFinal) {
+        try {
+            recognizer = Recognizer(m, MicCapture.RATE.toFloat())
+        } catch (e: Throwable) {
+            Status.lastError = "Falha ao criar a escuta: ${e.message}"
+        }
+    }
+
+    /** Devolve true quando ouviu a palavra de chamada. */
+    fun process(data: ShortArray, n: Int): Boolean = synchronized(recLock) {
+        val rec = recognizer ?: return@synchronized false
+        val isFinal = rec.acceptWaveForm(data, n)
+        if (isFinal) {
+            val json = try { JSONObject(rec.result) } catch (_: Exception) { return@synchronized false }
+            val text = json.optString("text", "")
+            val words = json.optJSONArray("result")
+            if (words != null && words.length() > 0) {
+                // Modo com confiança por palavra.
+                val shown = StringBuilder()
+                var hit = false
+                for (i in 0 until words.length()) {
+                    val w = words.optJSONObject(i) ?: continue
+                    val word = w.optString("word", "")
+                    val conf = w.optDouble("conf", 0.0)
+                    if (word == "[unk]") continue
+                    shown.append(word).append(" (").append((conf * 100).toInt()).append("%) ")
+                    if (isWake(word) && conf >= minConf) hit = true
+                }
+                if (shown.isNotBlank()) {
+                    Status.lastHeard = shown.toString().trim()
+                    Status.addHeard(Status.lastHeard)
+                }
+                if (hit) {
+                    rec.reset()
+                    return@synchronized true
+                }
+                return@synchronized false
+            }
+            if (text.isNotBlank()) {
                 Status.lastHeard = text
                 Status.addHeard(text)
+                if (matches(text)) {
+                    rec.reset()
+                    return@synchronized true
+                }
             }
-            if (matches(text)) {
-                Status.lastHeard = text
+            return@synchronized false
+        }
+        if (!grammarMode) {
+            val partial = try { JSONObject(rec.partialResult).optString("partial", "") } catch (_: Exception) { "" }
+            if (partial.isNotBlank() && matches(partial)) {
+                Status.lastHeard = partial
                 rec.reset()
-                return true
+                return@synchronized true
             }
         }
-        return false
+        false
     }
 
     fun reset() {
-        try { recognizer?.reset() } catch (_: Exception) { }
+        synchronized(recLock) { try { recognizer?.reset() } catch (_: Exception) { } }
     }
+
+    private fun isWake(word: String): Boolean = wakeWords.any { it.trim().equals(word.trim(), ignoreCase = true) }
 
     private fun matches(text: String): Boolean {
         val t = " " + text.lowercase() + " "
         return wakeWords.any { w -> t.contains(" ${w.trim()} ") || t.contains(" ${w.trim()}") }
     }
 
-    fun release() {
+    fun release() = synchronized(recLock) {
         try { recognizer?.close() } catch (_: Exception) { }
         try { model?.close() } catch (_: Exception) { }
         recognizer = null

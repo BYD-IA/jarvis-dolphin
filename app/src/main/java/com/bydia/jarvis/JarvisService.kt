@@ -247,6 +247,7 @@ class JarvisService : Service() {
             if (running) bg.postDelayed({ initAudio() }, 60_000)
             return
         }
+        w.configure(config)
         wake = w
         val m = MicCapture(config.micSource) { data, n -> onMicFrame(data, n) }
         if (!m.start()) {
@@ -349,7 +350,7 @@ class JarvisService : Service() {
         lastActivity = sessionStart
         setState(State.CONNECTING)
         // Atualiza a config em segundo plano para a próxima conversa.
-        Thread { config = RemoteConfig.refresh(prefs); wake?.wakeWords = config.wakeWords }.start()
+        Thread { config = RemoteConfig.refresh(prefs); wake?.configure(config) }.start()
 
         startClient(key, greetIfQuiet = true)
     }
@@ -463,7 +464,7 @@ class JarvisService : Service() {
         override fun run() {
             Thread {
                 config = RemoteConfig.refresh(prefs)
-                wake?.wakeWords = config.wakeWords
+                wake?.configure(config)
             }.start()
             if (running) bg.postDelayed(this, 10 * 60_000L)
         }
@@ -549,7 +550,7 @@ class JarvisService : Service() {
     private fun backgroundTasks(force: Boolean) {
         Thread {
             config = RemoteConfig.refresh(prefs)
-            wake?.wakeWords = config.wakeWords
+            wake?.configure(config)
             val due = System.currentTimeMillis() - prefs.lastUpdateCheck > UPDATE_INTERVAL_MS
             if (force || due) {
                 if (Updater.checkAndDownload(this, prefs)) notifyUpdate()

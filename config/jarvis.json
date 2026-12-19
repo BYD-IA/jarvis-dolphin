@@ -17,7 +17,9 @@
     "jarva",
     "jaba",
     "jabes",
-    "jardes"
+    "jardes",
+    "chaves",
+    "jardas"
   ],
   "monthlyLimitMinutes": 0,
   "micThreshold": 150,
@@ -27,5 +29,7 @@
   "advancedSetup": true,
   "vadSilenceMs": 700,
   "musicMode": "duck",
-  "duckPercent": 1
+  "duckPercent": 1,
+  "wakeGrammar": true,
+  "wakeMinConf": 0.5
 }

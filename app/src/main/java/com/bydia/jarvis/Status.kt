@@ -15,6 +15,7 @@ object Status {
     @Volatile var soundTest: String = ""
     @Volatile var musicInfo: String = ""
     @Volatile var activeWakeWords: String = ""
+    @Volatile var wakeMode: String = ""
     @Volatile var configInfo: String = ""
     private val history = ArrayDeque<String>()
 

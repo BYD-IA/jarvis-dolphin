@@ -25,7 +25,9 @@ data class JarvisConfig(
     val advancedSetup: Boolean,
     val vadSilenceMs: Int,
     val musicMode: String,
-    val duckPercent: Int
+    val duckPercent: Int,
+    val wakeGrammar: Boolean,
+    val wakeMinConf: Double
 ) {
     companion object {
         const val URL =
@@ -40,7 +42,7 @@ data class JarvisConfig(
                 "Quando ele pedir para traduzir uma corrida com passageiro estrangeiro, chame a função modo_traducao.",
             idleTimeoutSec = 10,
             translateIdleTimeoutSec = 90,
-            wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis", "java", "javas", "jarva", "jaba"),
+            wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis", "java", "javas", "jarva", "jaba", "chaves", "jardas"),
             monthlyLimitMinutes = 0,
             micThreshold = 150,
             micSource = -1,
@@ -49,7 +51,9 @@ data class JarvisConfig(
             advancedSetup = true,
             vadSilenceMs = 700,
             musicMode = "auto",
-            duckPercent = 25
+            duckPercent = 25,
+            wakeGrammar = true,
+            wakeMinConf = 0.5
         )
 
         fun parse(text: String): JarvisConfig {
@@ -75,7 +79,9 @@ data class JarvisConfig(
                 advancedSetup = o.optBoolean("advancedSetup", d.advancedSetup),
                 vadSilenceMs = o.optInt("vadSilenceMs", d.vadSilenceMs),
                 musicMode = o.optString("musicMode", d.musicMode),
-                duckPercent = o.optInt("duckPercent", d.duckPercent)
+                duckPercent = o.optInt("duckPercent", d.duckPercent),
+                wakeGrammar = o.optBoolean("wakeGrammar", d.wakeGrammar),
+                wakeMinConf = o.optDouble("wakeMinConf", d.wakeMinConf)
             )
         }
     }
