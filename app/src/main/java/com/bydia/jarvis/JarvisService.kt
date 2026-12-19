@@ -71,17 +71,21 @@ class JarvisService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var focusRequest: AudioFocusRequest? = null
 
+    private var savedMusicVolume = -1
+    private var duckedTo = -1
+
+    private fun voiceAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(config.speakerUsage)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
     /** Pede o som do carro para o Jarvis (a multimídia só toca quem tem o "foco" de áudio). */
-    private fun requestFocus() {
+    private fun requestFocus(gain: Int = AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK) {
         try {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(config.speakerUsage)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            val req = AudioFocusRequest.Builder(gain)
+                .setAudioAttributes(voiceAttributes())
                 .setOnAudioFocusChangeListener { }
                 .build()
             val r = am.requestAudioFocus(req)
@@ -90,6 +94,57 @@ class JarvisService : Service() {
         } catch (e: Exception) {
             Status.audioFocus = "erro: ${e.message}"
         }
+    }
+
+    /**
+     * Abaixa a música enquanto a conversa está aberta.
+     * Se a voz do Jarvis sai pelo mesmo volume da música, pausa a música em vez de abaixar
+     * (senão abaixaria o Jarvis junto).
+     */
+    private fun duckMusic() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val ourStream = try { voiceAttributes().volumeControlStream } catch (_: Exception) { AudioManager.STREAM_MUSIC }
+        val pause = config.musicMode == "pause" ||
+            (config.musicMode == "auto" && ourStream == AudioManager.STREAM_MUSIC)
+        if (config.musicMode == "off") {
+            requestFocus()
+            Status.musicInfo = "Música: sem mudança"
+            return
+        }
+        if (pause) {
+            requestFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            Status.musicInfo = "Música: pausada durante a conversa"
+            return
+        }
+        requestFocus()
+        try {
+            val vol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val target = maxOf(1, vol * config.duckPercent / 100)
+            if (vol > target) {
+                savedMusicVolume = vol
+                duckedTo = target
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+            }
+            Status.musicInfo = "Música: abaixada de $vol para $target (voz do Jarvis no volume $ourStream)"
+        } catch (e: Exception) {
+            Status.musicInfo = "Música: não consegui abaixar (${e.message})"
+            requestFocus(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        }
+    }
+
+    private fun restoreMusic() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (savedMusicVolume >= 0) {
+                // Só volta se ninguém mexeu no volume durante a conversa.
+                if (am.getStreamVolume(AudioManager.STREAM_MUSIC) == duckedTo) {
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        savedMusicVolume = -1
+        duckedTo = -1
     }
 
     private fun abandonFocus() {
@@ -163,6 +218,7 @@ class JarvisService : Service() {
         Status.state = "Desligado"
         try { bg.removeCallbacksAndMessages(null) } catch (_: Exception) { }
         endSession(sayGoodbye = false)
+        restoreMusic()
         mic?.stop()
         wake?.release()
         player?.release()
@@ -284,7 +340,7 @@ class JarvisService : Service() {
             say("O limite de uso do mês acabou. Volto a funcionar no mês que vem.")
             return
         }
-        requestFocus()
+        duckMusic()
         beep(ToneGenerator.TONE_PROP_BEEP)
         synchronized(lock) { pending.clear() }
         endRequested = false
@@ -443,7 +499,7 @@ class JarvisService : Service() {
             reconnectRequested = false
             Status.translateMode = false
             if (sayGoodbye) beep(ToneGenerator.TONE_PROP_ACK)
-            bg.postDelayed({ if (state == State.IDLE) abandonFocus() }, 1500)
+            bg.postDelayed({ if (state == State.IDLE) { restoreMusic(); abandonFocus() } }, 1200)
             wake?.reset()
             if (running) setState(State.IDLE)
         }

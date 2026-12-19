@@ -23,7 +23,9 @@ data class JarvisConfig(
     val speakerUsage: Int,
     val gateMic: Boolean,
     val advancedSetup: Boolean,
-    val vadSilenceMs: Int
+    val vadSilenceMs: Int,
+    val musicMode: String,
+    val duckPercent: Int
 ) {
     companion object {
         const val URL =
@@ -45,7 +47,9 @@ data class JarvisConfig(
             speakerUsage = 12,
             gateMic = true,
             advancedSetup = true,
-            vadSilenceMs = 700
+            vadSilenceMs = 700,
+            musicMode = "auto",
+            duckPercent = 25
         )
 
         fun parse(text: String): JarvisConfig {
@@ -69,7 +73,9 @@ data class JarvisConfig(
                 speakerUsage = o.optInt("speakerUsage", d.speakerUsage),
                 gateMic = o.optBoolean("gateMic", d.gateMic),
                 advancedSetup = o.optBoolean("advancedSetup", d.advancedSetup),
-                vadSilenceMs = o.optInt("vadSilenceMs", d.vadSilenceMs)
+                vadSilenceMs = o.optInt("vadSilenceMs", d.vadSilenceMs),
+                musicMode = o.optString("musicMode", d.musicMode),
+                duckPercent = o.optInt("duckPercent", d.duckPercent)
             )
         }
     }

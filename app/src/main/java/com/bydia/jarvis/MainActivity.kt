@@ -118,6 +118,7 @@ class MainActivity : Activity() {
             (if (Status.micReport.isBlank()) "" else "\nTeste das entradas: " + Status.micReport)
         sessionText.text = "Última conversa: " + Status.lastSession.ifBlank { "-" } +
             "   Som: " + Status.audioFocus.ifBlank { "-" } +
+            (if (Status.musicInfo.isBlank()) "" else "\n" + Status.musicInfo) +
             (if (Status.soundTest.isBlank()) "" else "\nTeste de som: " + Status.soundTest)
         updateText.text = "Versão ${BuildConfig.VERSION_NAME}. " + Status.updateInfo
         installButton.visibility = if (Updater.hasPending(prefs)) View.VISIBLE else View.GONE

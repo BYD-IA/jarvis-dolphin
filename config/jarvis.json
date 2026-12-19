@@ -19,5 +19,7 @@
   "speakerUsage": 12,
   "gateMic": true,
   "advancedSetup": true,
-  "vadSilenceMs": 700
+  "vadSilenceMs": 700,
+  "musicMode": "auto",
+  "duckPercent": 25
 }
