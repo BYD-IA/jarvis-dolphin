@@ -25,7 +25,7 @@
   "micThreshold": 150,
   "micSource": -1,
   "speakerUsage": 12,
-  "gateMic": true,
+  "gateMic": false,
   "advancedSetup": true,
   "vadSilenceMs": 700,
   "musicMode": "duck",
