@@ -104,8 +104,9 @@ class JarvisService : Service() {
     private fun duckMusic() {
         val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val ourStream = try { voiceAttributes().volumeControlStream } catch (_: Exception) { AudioManager.STREAM_MUSIC }
-        val pause = config.musicMode == "pause" ||
-            (config.musicMode == "auto" && ourStream == AudioManager.STREAM_MUSIC)
+        // Se a voz do Jarvis usa o mesmo volume da música, abaixar a música abaixaria ele junto:
+        // nesse caso sempre pausa, seja qual for a config.
+        val pause = config.musicMode == "pause" || ourStream == AudioManager.STREAM_MUSIC
         if (config.musicMode == "off") {
             requestFocus()
             Status.musicInfo = "Música: sem mudança"
