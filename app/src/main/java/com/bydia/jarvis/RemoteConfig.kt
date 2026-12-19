@@ -40,7 +40,7 @@ data class JarvisConfig(
                 "Quando ele pedir para traduzir uma corrida com passageiro estrangeiro, chame a função modo_traducao.",
             idleTimeoutSec = 10,
             translateIdleTimeoutSec = 90,
-            wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis"),
+            wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis", "java", "javas", "jarva", "jaba"),
             monthlyLimitMinutes = 0,
             micThreshold = 150,
             micSource = -1,
@@ -66,7 +66,7 @@ data class JarvisConfig(
                 systemPrompt = o.optString("systemPrompt", d.systemPrompt),
                 idleTimeoutSec = o.optInt("idleTimeoutSec", d.idleTimeoutSec),
                 translateIdleTimeoutSec = o.optInt("translateIdleTimeoutSec", d.translateIdleTimeoutSec),
-                wakeWords = if (words.isEmpty()) d.wakeWords else words,
+                wakeWords = (d.wakeWords + words).distinct(),
                 monthlyLimitMinutes = o.optInt("monthlyLimitMinutes", d.monthlyLimitMinutes),
                 micThreshold = o.optInt("micThreshold", d.micThreshold),
                 micSource = o.optInt("micSource", d.micSource),
@@ -111,10 +111,13 @@ object RemoteConfig {
                 val body = resp.body?.string() ?: return cached(prefs)
                 val cfg = JarvisConfig.parse(body)
                 prefs.cachedConfig = body
+                Status.configInfo = "Config do GitHub atualizada às " +
+                    java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date())
                 cfg
             }
         } catch (e: Exception) {
             Log.w(TAG, "Sem config nova: ${e.message}")
+            Status.configInfo = "Não consegui baixar a config: ${e.message}"
             cached(prefs)
         }
     }

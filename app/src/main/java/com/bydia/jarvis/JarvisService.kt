@@ -202,7 +202,8 @@ class JarvisService : Service() {
         bg = Handler(worker.looper)
         bg.post { initAudio() }
         bg.postDelayed(monitor, 500)
-        bg.postDelayed({ backgroundTasks(force = false) }, 15_000)
+        bg.postDelayed({ backgroundTasks(force = false) }, 5_000)
+        bg.postDelayed(configRefresher, 10 * 60_000L)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -455,6 +456,16 @@ class JarvisService : Service() {
                     .put("limite_minutos", if (config.monthlyLimitMinutes > 0) config.monthlyLimitMinutes else "sem limite")
             }
             else -> JSONObject().put("erro", "função desconhecida")
+        }
+    }
+
+    private val configRefresher = object : Runnable {
+        override fun run() {
+            Thread {
+                config = RemoteConfig.refresh(prefs)
+                wake?.wakeWords = config.wakeWords
+            }.start()
+            if (running) bg.postDelayed(this, 10 * 60_000L)
         }
     }
 

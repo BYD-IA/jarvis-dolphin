@@ -14,6 +14,8 @@ object Status {
     @Volatile var audioFocus: String = ""
     @Volatile var soundTest: String = ""
     @Volatile var musicInfo: String = ""
+    @Volatile var activeWakeWords: String = ""
+    @Volatile var configInfo: String = ""
     private val history = ArrayDeque<String>()
 
     /** Guarda as últimas frases que a escuta entendeu, para ajustar a palavra "Jarvis". */

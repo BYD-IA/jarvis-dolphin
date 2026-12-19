@@ -27,6 +27,10 @@ class WakeWordDetector(private val context: Context) {
     private var model: Model? = null
     private var recognizer: Recognizer? = null
     @Volatile var wakeWords: List<String> = JarvisConfig.DEFAULT.wakeWords
+        set(value) {
+            field = value
+            Status.activeWakeWords = value.joinToString(", ")
+        }
 
     /**
      * Carrega o modelo de voz. Na primeira vez ele é baixado do GitHub (uns 30 MB) e fica guardado
