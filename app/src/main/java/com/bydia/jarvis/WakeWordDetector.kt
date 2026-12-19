@@ -104,7 +104,10 @@ class WakeWordDetector(private val context: Context) {
             ""
         }
         if (text.isNotBlank()) {
-            if (isFinal) Status.lastHeard = text
+            if (isFinal) {
+                Status.lastHeard = text
+                Status.addHeard(text)
+            }
             if (matches(text)) {
                 Status.lastHeard = text
                 rec.reset()

@@ -218,6 +218,7 @@ class SpeechPlayer(private val usage: Int = AudioAttributes.USAGE_MEDIA) {
     private val queue = LinkedBlockingQueue<ByteArray>()
     @Volatile private var running = true
     @Volatile private var framesWritten = 0L
+    @Volatile private var lastEnqueueAt = 0L
     private val track: AudioTrack
     private val thread: Thread
 
@@ -254,11 +255,13 @@ class SpeechPlayer(private val usage: Int = AudioAttributes.USAGE_MEDIA) {
     }
 
     fun enqueue(pcm: ByteArray) {
+        lastEnqueueAt = System.currentTimeMillis()
         queue.offer(pcm)
     }
 
     /** Para de falar na hora (quando o Gemini é interrompido). */
     fun flush() {
+        lastEnqueueAt = 0L
         queue.clear()
         try {
             track.pause()
@@ -272,6 +275,9 @@ class SpeechPlayer(private val usage: Int = AudioAttributes.USAGE_MEDIA) {
     /** Verdadeiro enquanto ainda tem fala tocando ou na fila. */
     fun isSpeaking(): Boolean {
         if (queue.isNotEmpty()) return true
+        // O Gemini manda a fala em pedaços; entre um pedaço e outro ainda conta como falando,
+        // senão o microfone abre no meio e o Jarvis se interrompe com a própria voz.
+        if (System.currentTimeMillis() - lastEnqueueAt < 800) return true
         val head = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
         return framesWritten - head > RATE / 20
     }

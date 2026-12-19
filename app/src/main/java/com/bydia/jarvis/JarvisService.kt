@@ -108,6 +108,12 @@ class JarvisService : Service() {
     @Volatile private var lastActivity = 0L
     @Volatile private var sessionStart = 0L
     @Volatile private var endRequested = false
+    @Volatile private var reconnectRequested = false
+    @Volatile private var connectStart = 0L
+    @Volatile private var sessionGen = 0
+    @Volatile private var lastLoudAt = 0L
+    @Volatile private var noiseFloor = 150.0
+    private val preroll = ArrayDeque<ShortArray>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -224,16 +230,41 @@ class JarvisService : Service() {
                 if (pending.size < MAX_BUFFER_FRAMES) pending.add(data.copyOf(n))
             }
             State.ACTIVE -> {
+                val now = System.currentTimeMillis()
                 val p = player
                 if (p != null && p.isSpeaking()) {
                     // Enquanto o Jarvis fala, não manda o microfone (evita ele ouvir a própria voz).
-                    lastActivity = System.currentTimeMillis()
+                    lastActivity = now
+                    preroll.clear()
                     return
                 }
-                if (MicCapture.rms(data, n) > config.micThreshold) {
-                    lastActivity = System.currentTimeMillis()
+                val level = MicCapture.rms(data, n)
+                val threshold = maxOf(config.micThreshold, (noiseFloor * 2.5).toInt())
+                if (!config.gateMic) {
+                    if (level > threshold) lastActivity = now
+                    client?.sendAudio(data, n)
+                    return
                 }
-                client?.sendAudio(data, n)
+                if (level > threshold) {
+                    if (now - lastLoudAt > 1500) {
+                        // Começo de fala: manda também o pedacinho de antes, pra não cortar a primeira sílaba.
+                        for (f in preroll) client?.sendAudio(f, f.size)
+                    }
+                    preroll.clear()
+                    lastLoudAt = now
+                    lastActivity = now
+                    client?.sendAudio(data, n)
+                } else {
+                    noiseFloor = noiseFloor * 0.98 + level * 0.02
+                    if (now - lastLoudAt < 1500) {
+                        // Um pouco de silêncio depois da fala, pro Gemini saber que a pessoa terminou.
+                        client?.sendAudio(data, n)
+                    } else {
+                        // Silêncio longo: não manda (silêncio também é cobrado).
+                        preroll.addLast(data.copyOf(n))
+                        while (preroll.size > 3) preroll.removeFirst()
+                    }
+                }
             }
             State.LOADING -> Unit
         }
@@ -263,10 +294,20 @@ class JarvisService : Service() {
         // Atualiza a config em segundo plano para a próxima conversa.
         Thread { config = RemoteConfig.refresh(prefs); wake?.wakeWords = config.wakeWords }.start()
 
+        startClient(key, greetIfQuiet = true)
+    }
+
+    /** Abre (ou reabre) a conversa com o Gemini sem encerrar a sessão do motorista. */
+    private fun startClient(key: String, greetIfQuiet: Boolean) {
+        val gen = ++sessionGen
+        connectStart = System.currentTimeMillis()
+        lastLoudAt = 0L
+        preroll.clear()
+        if (state != State.CONNECTING) setState(State.CONNECTING)
         val c = GeminiLiveClient(key, config, object : GeminiLiveClient.Listener {
             override fun onReady() {
                 bg.post {
-                    if (state != State.CONNECTING) return@post
+                    if (gen != sessionGen || state != State.CONNECTING) return@post
                     val buffered: List<ShortArray>
                     synchronized(lock) {
                         buffered = ArrayList(pending)
@@ -279,23 +320,26 @@ class JarvisService : Service() {
                         if (MicCapture.rms(f, f.size) > config.micThreshold) loud = true
                         client?.sendAudio(f, f.size)
                     }
-                    if (!loud) {
+                    if (greetIfQuiet && !loud) {
                         client?.sendText("(O motorista acabou de te chamar. Responda só: Oi, pode falar.)")
                     }
                 }
             }
 
             override fun onAudio(pcm24k: ByteArray) {
+                if (gen != sessionGen) return
                 lastActivity = System.currentTimeMillis()
                 Status.lastSession = "Gemini respondeu com voz"
                 player?.enqueue(pcm24k)
             }
 
             override fun onInterrupted() {
+                if (gen != sessionGen) return
                 player?.flush()
             }
 
             override fun onTurnComplete() {
+                if (gen != sessionGen) return
                 lastActivity = System.currentTimeMillis()
             }
 
@@ -304,6 +348,7 @@ class JarvisService : Service() {
             }
 
             override fun onText(user: String?, model: String?) {
+                if (gen != sessionGen) return
                 if (!user.isNullOrBlank()) {
                     Status.lastHeard = user
                     lastActivity = System.currentTimeMillis()
@@ -311,11 +356,22 @@ class JarvisService : Service() {
             }
 
             override fun onClosed(reason: String) {
-                bg.post { onSessionClosed(reason) }
+                bg.post { if (gen == sessionGen) onSessionClosed(reason) }
             }
         })
         client = c
         c.connect()
+    }
+
+    /** Reabre a conversa já com as instruções do modo tradução (bem mais confiável que mudar no meio). */
+    private fun reconnect() {
+        val key = prefs.apiKey
+        val old = client
+        client = null
+        sessionGen++
+        try { old?.close() } catch (_: Exception) { }
+        synchronized(lock) { pending.clear() }
+        startClient(key, greetIfQuiet = false)
     }
 
     private fun handleTool(name: String, args: JSONObject): JSONObject {
@@ -327,16 +383,10 @@ class JarvisService : Service() {
             "modo_traducao" -> {
                 val on = args.optBoolean("ativo", true)
                 Status.translateMode = on
+                reconnectRequested = true
                 bg.post { if (state == State.ACTIVE) setState(State.ACTIVE) }
                 if (on) {
-                    val idioma = args.optString("idioma", "")
-                    JSONObject().put("ok", true).put(
-                        "instrucao",
-                        "Modo tradução ligado" + (if (idioma.isNotBlank()) " ($idioma)" else "") +
-                            ". A partir de agora seja só intérprete: quando ouvir português, diga a tradução no idioma do passageiro; " +
-                            "quando ouvir o passageiro, diga em português o que ele falou. Não comente nada, só traduza. " +
-                            "Pare quando o motorista pedir para parar a tradução."
-                    )
+                    JSONObject().put("ok", true).put("instrucao", "Diga só: Modo tradução ligado, pode falar.")
                 } else {
                     JSONObject().put("ok", true).put("instrucao", "Modo tradução desligado. Volte a conversar normalmente em português.")
                 }
@@ -359,7 +409,10 @@ class JarvisService : Service() {
                     val now = System.currentTimeMillis()
                     val speaking = player?.isSpeaking() == true
                     val timeout = (if (Status.translateMode) config.translateIdleTimeoutSec else config.idleTimeoutSec) * 1000L
-                    if (state == State.CONNECTING && now - sessionStart > 20_000) {
+                    if (reconnectRequested && state == State.ACTIVE && !speaking) {
+                        reconnectRequested = false
+                        reconnect()
+                    } else if (state == State.CONNECTING && now - connectStart > 20_000) {
                         Status.lastError = "Demorou demais para conectar no Gemini"
                         endSession(sayGoodbye = false)
                         say("Não consegui conectar. Confere a internet.")
@@ -387,6 +440,7 @@ class JarvisService : Service() {
         if (state == State.ACTIVE || state == State.CONNECTING) {
             if (sessionStart > 0) prefs.addUsage((System.currentTimeMillis() - sessionStart) / 1000)
             sessionStart = 0
+            reconnectRequested = false
             Status.translateMode = false
             if (sayGoodbye) beep(ToneGenerator.TONE_PROP_ACK)
             bg.postDelayed({ if (state == State.IDLE) abandonFocus() }, 1500)
@@ -403,6 +457,7 @@ class JarvisService : Service() {
             client = null
             endSession(sayGoodbye = false)
             if (wasConnecting) say("Não consegui falar com o Gemini agora.")
+            else beep(ToneGenerator.TONE_PROP_NACK)
         }
     }
 

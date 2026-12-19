@@ -143,6 +143,20 @@ class GeminiLiveClient(
             .put("tools", tools)
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
+        if (config.advancedSetup) {
+            // Detecta fala mais fácil (passageiro no banco de trás) e não deixa a conversa
+            // acumular áudio antigo para sempre (isso encarece cada resposta).
+            setup.put(
+                "realtimeInputConfig", JSONObject().put(
+                    "automaticActivityDetection", JSONObject()
+                        .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+                        .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                        .put("prefixPaddingMs", 200)
+                        .put("silenceDurationMs", config.vadSilenceMs)
+                )
+            )
+            setup.put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
+        }
         return JSONObject().put("setup", setup)
     }
 
@@ -151,7 +165,10 @@ class GeminiLiveClient(
             "\n\nMODO TRADUÇÃO ATIVO: você é intérprete entre o motorista (português) e o passageiro. " +
                 "Quando ouvir português, repita em voz alta a tradução no idioma do passageiro. " +
                 "Quando ouvir outro idioma, diga em português o que o passageiro falou. " +
-                "Traduza fielmente, sem comentar, até o motorista pedir para parar a tradução."
+                "Traduza fielmente, sem comentar, até o motorista pedir para parar a tradução. " +
+                "Responda SÓ com a tradução, curta e direta. Se a frase vier curta ou cortada, traduza mesmo assim. " +
+                "Nunca fique em silêncio quando alguém falar. Se o motorista disser 'parar tradução' ou 'Jarvis, para', " +
+                "chame a função modo_traducao com ativo=false."
         } else ""
         return config.systemPrompt + translate
     }

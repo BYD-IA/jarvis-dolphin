@@ -20,7 +20,10 @@ data class JarvisConfig(
     val monthlyLimitMinutes: Int,
     val micThreshold: Int,
     val micSource: Int,
-    val speakerUsage: Int
+    val speakerUsage: Int,
+    val gateMic: Boolean,
+    val advancedSetup: Boolean,
+    val vadSilenceMs: Int
 ) {
     companion object {
         const val URL =
@@ -37,9 +40,12 @@ data class JarvisConfig(
             translateIdleTimeoutSec = 90,
             wakeWords = listOf("jarvis", "jarbas", "jarvas", "javis", "jarvi", "já vis", "jair vis"),
             monthlyLimitMinutes = 0,
-            micThreshold = 300,
+            micThreshold = 150,
             micSource = -1,
-            speakerUsage = 12
+            speakerUsage = 12,
+            gateMic = true,
+            advancedSetup = true,
+            vadSilenceMs = 700
         )
 
         fun parse(text: String): JarvisConfig {
@@ -60,7 +66,10 @@ data class JarvisConfig(
                 monthlyLimitMinutes = o.optInt("monthlyLimitMinutes", d.monthlyLimitMinutes),
                 micThreshold = o.optInt("micThreshold", d.micThreshold),
                 micSource = o.optInt("micSource", d.micSource),
-                speakerUsage = o.optInt("speakerUsage", d.speakerUsage)
+                speakerUsage = o.optInt("speakerUsage", d.speakerUsage),
+                gateMic = o.optBoolean("gateMic", d.gateMic),
+                advancedSetup = o.optBoolean("advancedSetup", d.advancedSetup),
+                vadSilenceMs = o.optInt("vadSilenceMs", d.vadSilenceMs)
             )
         }
     }

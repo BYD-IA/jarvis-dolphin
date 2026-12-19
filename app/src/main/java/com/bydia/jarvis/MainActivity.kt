@@ -110,7 +110,8 @@ class MainActivity : Activity() {
 
     private fun refresh() {
         stateText.text = "Estado: " + (if (JarvisService.running) Status.state else "Desligado")
-        heardText.text = "Última coisa que ouvi: " + Status.lastHeard.ifBlank { "-" }
+        heardText.text = "Última coisa que ouvi: " + Status.lastHeard.ifBlank { "-" } +
+            (Status.heardHistory().let { if (it.isBlank()) "" else "\nOuvi antes: $it" })
         errorText.text = if (Status.lastError.isBlank()) "" else "Aviso: " + Status.lastError
         usageText.text = "Uso: " + prefs.usageMinutesText()
         micText.text = "Microfone: " + Status.micInfo.ifBlank { "-" } + "   Nível agora: " + Status.micLevel +

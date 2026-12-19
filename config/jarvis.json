@@ -14,7 +14,10 @@
     "jair vis"
   ],
   "monthlyLimitMinutes": 0,
-  "micThreshold": 300,
+  "micThreshold": 150,
   "micSource": -1,
-  "speakerUsage": 12
+  "speakerUsage": 12,
+  "gateMic": true,
+  "advancedSetup": true,
+  "vadSilenceMs": 700
 }

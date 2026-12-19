@@ -13,6 +13,15 @@ object Status {
     @Volatile var lastSession: String = ""
     @Volatile var audioFocus: String = ""
     @Volatile var soundTest: String = ""
+    private val history = ArrayDeque<String>()
+
+    /** Guarda as últimas frases que a escuta entendeu, para ajustar a palavra "Jarvis". */
+    @Synchronized fun addHeard(text: String) {
+        history.addFirst(text)
+        while (history.size > 8) history.removeLast()
+    }
+
+    @Synchronized fun heardHistory(): String = history.joinToString("  |  ")
     @Volatile var downloadLabel: String = ""
     @Volatile var downloadProgress: Int = -1
     @Volatile var downloadDone: Long = 0L
