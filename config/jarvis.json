@@ -20,6 +20,6 @@
   "gateMic": true,
   "advancedSetup": true,
   "vadSilenceMs": 700,
-  "musicMode": "auto",
+  "musicMode": "pause",
   "duckPercent": 25
 }
